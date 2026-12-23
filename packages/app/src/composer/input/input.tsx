@@ -1492,6 +1492,8 @@ export const MessageInput = forwardRef<MessageInputRef, MessageInputProps>(
       isFocused: () => textInputRef.current?.isFocused() ?? false,
       blur: () => {
         textInputRef.current?.blur();
+        // Sending also replaces the native input, which then never reports this blur.
+        forgetInputFocus();
       },
       getText: () => textInputRef.current?.getText() ?? valueRef.current,
       getInputSnapshot: readInputSnapshot,

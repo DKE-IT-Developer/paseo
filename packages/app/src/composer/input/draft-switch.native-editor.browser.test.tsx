@@ -28,7 +28,7 @@ import { spyForwardRefRenders } from "@/test/spy-forward-ref-render";
 import { workspaceRef, type WorkspaceRef } from "@/workspace/ref";
 import { darkTheme } from "@/styles/theme";
 import { paintTestColors } from "../../../test-stubs/react-native-unistyles";
-import { MessageInput } from "./input";
+import { MessageInput, type MessageInputRef } from "./input";
 
 const DICTATION_TARGET = { key: "draft", sendsTo: "draft", open: null };
 
@@ -160,8 +160,11 @@ function draft(documentKey: string, revision: number, text: string): TextReplace
 function createOwner() {
   const changes: string[] = [];
   const selections: { start: number; end: number }[] = [];
+  const focusChanges: boolean[] = [];
   return {
     changes,
+    focusChanges,
+    onFocusChange: (focused: boolean) => void focusChanges.push(focused),
     selections,
     onChangeText: (text: string) => void changes.push(text),
     onSelectionChange: (selection: { start: number; end: number }) =>
@@ -171,12 +174,15 @@ function createOwner() {
 
 function renderComposer(first: TextReplacement) {
   const owner = createOwner();
+  const handle = React.createRef<MessageInputRef>();
   const composer = (shown: TextReplacement) => (
     <CoreRegistriesProvider>
       <ViewportProvider>
         <ToastProvider>
           <ComposerKeyboardScopeProvider isPaneFocused isActiveComposer isCommandCenterTarget>
             <MessageInput
+              ref={handle}
+              onFocusChange={owner.onFocusChange}
               value={shown.text}
               textReplacement={shown}
               onChangeText={owner.onChangeText}
@@ -199,6 +205,7 @@ function renderComposer(first: TextReplacement) {
   const view = render(composer(first));
   return {
     owner,
+    handle,
     show: (next: TextReplacement) => view.rerender(composer(next)),
     input: () => view.container.querySelector("textarea")!,
   };
@@ -321,6 +328,20 @@ describe("composer with the native prompt editor", () => {
     } finally {
       renderSpy.mockRestore();
     }
+  });
+
+  it("counts as blurred once it is told to blur, whether or not the native input reports it", () => {
+    const composer = renderComposer(draft("a", 0, "sent"));
+    act(() => {
+      nativeViews
+        .get(composer.input())!
+        .onFocus?.({} as Parameters<NonNullable<TextInputProps["onFocus"]>>[0]);
+    });
+    expect(composer.owner.focusChanges).toEqual([true]);
+
+    act(() => composer.handle.current?.blur());
+
+    expect(composer.owner.focusChanges.at(-1)).toBe(false);
   });
 });
 

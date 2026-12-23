@@ -72,7 +72,7 @@ import type { WorkspaceComposerAttachment } from "@/attachments/types";
 import { useWorkspaceAttachmentScopeKey } from "@/attachments/workspace-attachments-store";
 import { COMPACT_CONTENT_WIDTH, useIsCompactFormFactor } from "@/constants/layout";
 import { isNative, isWeb } from "@/constants/platform";
-import { hasSoftwareKeyboard } from "@/keyboard";
+import { hasSoftwareKeyboard, useHardwareKeyboardPresent } from "@/keyboard";
 import { useAgentAttentionClear } from "@/hooks/use-agent-attention-clear";
 import { useCommittedKeyGuard } from "@/hooks/use-committed-key-guard";
 import { useLiveAgentInputDraft, type AgentInputDraft } from "@/composer/draft/input-draft";
@@ -2146,6 +2146,9 @@ function AgentComposer({
   placeholder,
 }: AgentComposerProps & AgentComposerSurfaceProps) {
   const isRewinding = useIsRewinding(serverId, agentId);
+  // Blurring puts the touch keyboard away. With a hardware one it only takes the caret from the
+  // next message.
+  const hasHardwareKeyboard = useHardwareKeyboardPresent();
   const isCompactFormFactor = useIsCompactFormFactor();
   const { onLayout: onInputAreaLayout, isBelow: isCompactComposerLayout } = useContainerWidthBelow(
     COMPACT_CONTENT_WIDTH,
@@ -2163,7 +2166,7 @@ function AgentComposer({
         dictationTarget={dictationTarget}
         serverId={serverId}
         workspaceId={workspaceId}
-        blurOnSubmit={hasSoftwareKeyboard}
+        blurOnSubmit={hasSoftwareKeyboard && !hasHardwareKeyboard}
         isPaneFocused={isPaneFocused}
         textSource={agentInputDraft.textSource}
         onChangeText={agentInputDraft.editText}
