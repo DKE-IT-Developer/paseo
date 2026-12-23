@@ -1,4 +1,4 @@
-const withAndroidDkeSigning = require("./plugins/with-android-dke-signing");
+const withAndroidDkeBuild = require("./plugins/with-android-dke-build");
 
 // Our own Expo project for push. While it is null the app skips push registration instead of
 // registering devices under upstream's project.
@@ -22,7 +22,7 @@ module.exports = function withDkeVariant(config) {
       permissions: [...android.permissions, "android.permission.REQUEST_INSTALL_PACKAGES"],
       ...(googleServicesFile ? { googleServicesFile } : {}),
     },
-    plugins: [...config.plugins, withAndroidDkeSigning],
+    plugins: [...config.plugins, withAndroidDkeBuild],
     extra: {
       ...config.extra,
       eas: { projectId: EXPO_PROJECT?.id },
