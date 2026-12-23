@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Publish a "Paseo DKE" APK to ftp.dke.dev/paseo-apk (the app's update feed).
+"""Publish a "Paseo DKE" APK to paseo-apk.dke.dev (the app's update feed).
 
     scripts/publish-apk-dke.py artifacts/paseo-dke-<versi>.apk "Catatan 1" "Catatan 2"
 
@@ -7,7 +7,7 @@ latest.json is written last, so the app never sees a release whose APK is not th
 """
 import html, json, os, pathlib, re, shutil, subprocess, sys, time
 
-SITE = pathlib.Path(os.environ.get("PASEO_DKE_SITE", pathlib.Path.home() / ".local/state/sofia-platform/video-onboarding/paseo-apk"))
+SITE = pathlib.Path(os.environ.get("PASEO_DKE_SITE", pathlib.Path.home() / ".local/share/paseo-apk"))
 SDK = pathlib.Path(os.environ.get("ANDROID_HOME", pathlib.Path.home() / "Library/Android/sdk"))
 TOOLS = max((SDK / "build-tools").iterdir(), key=lambda p: [int(n) for n in re.findall(r"\d+", p.name)])
 JAVA = os.environ.get("JAVA_HOME", "/Applications/Android Studio.app/Contents/jbr/Contents/Home")
@@ -43,7 +43,7 @@ def write(name, text):
 
 def entry(r, i):
     items = "".join(f"<li>{html.escape(n)}</li>" for n in r["notes"])
-    link = f' · <a href="/paseo-apk/{r["apk"]}">unduh</a>' if 0 < i < KEEP else ""
+    link = f' · <a href="/{r["apk"]}">unduh</a>' if 0 < i < KEEP else ""
     return f'<h2>{html.escape(r["version"])}</h2><p class="muted">Build {r["versionCode"]} · {r["date"]}{link}</p><ul>{items}</ul>'
 
 
@@ -64,7 +64,7 @@ a{{color:#003399}}
 <main>
 <h1>Paseo DKE untuk Android</h1>
 <p>Paseo dengan tambahan DKE. Bisa dipasang berdampingan dengan Paseo dari Play Store.</p>
-<p><a class="btn" href="/paseo-apk/{release["apk"]}">Unduh APK ({release["size"] / 1e6:.0f} MB)</a></p>
+<p><a class="btn" href="/{release["apk"]}">Unduh APK ({release["size"] / 1e6:.0f} MB)</a></p>
 <p class="muted">Saat pertama memasang, izinkan browser memasang aplikasi. Update berikutnya muncul sebagai banner di aplikasi.</p>
 {"".join(entry(r, i) for i, r in enumerate(history))}
 </main></html>
