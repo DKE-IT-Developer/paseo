@@ -20,7 +20,7 @@ module.exports = function withDkeVariant(config) {
     plugins: [...config.plugins, withAndroidDkeSigning],
     extra: {
       ...config.extra,
-      dkeUpdateFeed: process.env.PASEO_DKE_UPDATE_FEED || "https://ftp.dke.dev/paseo-apk/",
+      dkeUpdateFeed: process.env.PASEO_DKE_UPDATE_FEED || "https://paseo-apk.dke.dev/",
     },
   };
 };
