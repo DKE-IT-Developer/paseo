@@ -11,6 +11,7 @@ const withFdroidAutolinking = require("./plugins/with-fdroid-autolinking");
 const withPasteInput = require("./plugins/with-paste-input");
 const withAndroidScroll = require("./modules/paseo-scroll/app.plugin");
 const withAndroidDisplayMetrics = require("./modules/paseo-display-metrics/app.plugin");
+const withDkeVariant = require("./dke-app-config");
 const withAndroidSavedState = require("./modules/paseo-saved-state/app.plugin");
 const { getAppConfigVersion } = require("./native-release-version");
 const { shipsAndroidReactProfiling } = require("./react-profiling");
@@ -270,3 +271,7 @@ module.exports = ({ config } = {}) => {
     owner: "getpaseo",
   };
 };
+
+// DKE's own Android build (APP_VARIANT=dke) is layered on top, so upstream changes merge cleanly.
+const upstreamConfig = module.exports;
+module.exports = (input) => withDkeVariant(upstreamConfig(input));

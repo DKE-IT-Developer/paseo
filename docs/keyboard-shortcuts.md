@@ -29,6 +29,13 @@ Register composer Return on every iOS device (only physical keys trigger `UIKeyC
 - Consume overlay-owned key-downs through key-up so closing a modal on Escape does not close a second layer.
 - Terminal arrows stay claimed while the terminal input (`nativeID`) has focus to stop DPAD focus search while preserving IME composition spans.
 
+## Android Composer Send
+
+- The Send shortcut setting applies on web, desktop and Android (default Ctrl+Enter there); iOS keeps its Return path and hides the setting.
+- While the composer can send, it publishes the chords from `resolveHardwareKeyboardSubmitChords`, derived from the same `resolveMessageInputEnterAction` the web editor uses.
+- `HardwareKeyboardSubmitView` takes them in `dispatchKeyEventPreIme`, not in the window callback: some IMEs (Samsung Keyboard, Xiaoyi) consume a hardware Return before the window sees it. It sees hardware presses only; Shift+Return and soft-keyboard Return stay with the text control.
+- Plain Return stays with the IME only while a composition awaits conversion (`compositionAwaitsConversion`). Sending during a composition commits it as typed first.
+
 ## Overlay Layers & GPUI
 
 - Capture a global overlay's layer in state for its opening lifetime. React Compiler can discard memo caches, letting an open modal rise above its own children and create competing focus traps.

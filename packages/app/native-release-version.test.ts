@@ -213,6 +213,18 @@ describe("native release version", () => {
     expect(withFirebase.android.googleServicesFile).toBe("/tmp/nightly-google-services.json");
   });
 
+  it("builds the DKE variant under its own package with the Nightly versionCode", () => {
+    withEnv({
+      APP_VARIANT: "dke",
+      PASEO_ANDROID_NIGHTLY: "1",
+      PASEO_NIGHTLY_VERSION: "0.22.4-nightly.20261224.1",
+    });
+    const dke = loadAppConfig({ config: { version: "0.22.4" } });
+    expect(dke.name).toBe("Paseo DKE");
+    expect(dke.android.package).toBe("dev.dke.paseo");
+    expect(dke.android.versionCode).toBe(2026122401);
+  });
+
   it("rejects conflicting or non-nightly mobile Nightly env flags", () => {
     withEnv({
       PASEO_IOS_NIGHTLY: "1",
