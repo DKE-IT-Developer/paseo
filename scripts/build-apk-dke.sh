@@ -8,6 +8,7 @@ export APP_VARIANT=dke PASEO_ANDROID_NIGHTLY=1
 export PASEO_NIGHTLY_VERSION="$base-nightly.$(date +%Y%m%d).${1:-1}"
 PASEO_NIGHTLY_COMMIT=$(git rev-parse HEAD); export PASEO_NIGHTLY_COMMIT
 export JAVA_HOME="${JAVA_HOME:-/Applications/Android Studio.app/Contents/jbr/Contents/Home}"
+export GOOGLE_SERVICES_FILE_DKE="${GOOGLE_SERVICES_FILE_DKE:-$HOME/.config/paseo-dke-signing/google-services.json}"
 export ANDROID_HOME="${ANDROID_HOME:-$HOME/Library/Android/sdk}"
 [ -z "$(git status --porcelain)" ] || { echo "Commit dulu: APK harus bisa dilacak ke satu commit." >&2; exit 1; }
 npm run build:app-deps
