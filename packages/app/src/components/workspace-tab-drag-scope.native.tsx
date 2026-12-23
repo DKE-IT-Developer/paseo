@@ -1,5 +1,5 @@
 import { useCallback, useMemo, useRef, useState, type ComponentProps, type ReactNode } from "react";
-import { StyleSheet, View } from "react-native";
+import { StyleSheet, View, type LayoutChangeEvent } from "react-native";
 import { Portal } from "@gorhom/portal";
 import Animated, { useAnimatedStyle, useSharedValue } from "react-native-reanimated";
 import { useFloatingPanelPortalHostName } from "@/components/ui/floating-panel-portal";
@@ -46,20 +46,38 @@ function FingerFollower({
   const layerRef = useRef<View>(null);
   // The portal host starts wherever the layout puts it, so its own origin comes back out.
   const origin = useSharedValue<{ x: number; y: number } | null>(null);
-  const measureOrigin = useCallback(() => {
-    layerRef.current?.measure((_x, _y, _width, _height, x, y) => {
-      origin.value = { x, y };
-    });
-  }, [origin]);
+  const layerWidth = useSharedValue(0);
+  const chipWidth = useSharedValue(0);
+  const measureLayer = useCallback(
+    (event: LayoutChangeEvent) => {
+      layerWidth.value = event.nativeEvent.layout.width;
+      layerRef.current?.measure((_x, _y, _width, _height, x, y) => {
+        origin.value = { x, y };
+      });
+    },
+    [layerWidth, origin],
+  );
+  const measureChip = useCallback(
+    (event: LayoutChangeEvent) => {
+      chipWidth.value = event.nativeEvent.layout.width;
+    },
+    [chipWidth],
+  );
   const followStyle = useAnimatedStyle(
     () => ({
       opacity: origin.value ? 1 : 0,
       transform: [
-        { translateX: finger.value.x - (origin.value?.x ?? 0) + GHOST_OFFSET.x },
+        {
+          // A drag to the right edge splits right, so the chip stops there instead of leaving.
+          translateX: Math.min(
+            finger.value.x - (origin.value?.x ?? 0) + GHOST_OFFSET.x,
+            layerWidth.value - chipWidth.value,
+          ),
+        },
         { translateY: finger.value.y - (origin.value?.y ?? 0) + GHOST_OFFSET.y },
       ],
     }),
-    [finger, origin],
+    [chipWidth, finger, layerWidth, origin],
   );
   const chipStyle = useMemo(() => [styles.chip, followStyle], [followStyle]);
   return (
@@ -67,10 +85,12 @@ function FingerFollower({
       ref={layerRef}
       collapsable={false}
       pointerEvents="none"
-      onLayout={measureOrigin}
+      onLayout={measureLayer}
       style={styles.layer}
     >
-      <Animated.View style={chipStyle}>{children}</Animated.View>
+      <Animated.View onLayout={measureChip} style={chipStyle}>
+        {children}
+      </Animated.View>
     </View>
   );
 }

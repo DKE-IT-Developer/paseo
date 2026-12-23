@@ -9,11 +9,14 @@ import type { TextReplacement } from "@/composer/types";
 import { CoreRegistriesProvider } from "@/core-actions/testing";
 import { ToastProvider } from "@/contexts/toast-context";
 import { ViewportProvider } from "@/shell-layout/viewport-provider";
-import { MessageInput } from "./input";
+import { MessageInput, type MessageInputRef } from "./input";
 
 vi.stubGlobal("React", React);
 
-type NativeProps = Pick<TextInputProps, "defaultValue" | "onChangeText" | "onSelectionChange">;
+type NativeProps = Pick<
+  TextInputProps,
+  "defaultValue" | "onChangeText" | "onFocus" | "onSelectionChange"
+>;
 
 /** Every native text view that has rendered, with the listeners it was last given. */
 const nativeViews = vi.hoisted(() => new Map<HTMLTextAreaElement, NativeProps>());
@@ -70,8 +73,11 @@ function draft(documentKey: string, revision: number, text: string): TextReplace
 function createOwner() {
   const changes: string[] = [];
   const selections: { start: number; end: number }[] = [];
+  const focusChanges: boolean[] = [];
   return {
     changes,
+    focusChanges,
+    onFocusChange: (focused: boolean) => void focusChanges.push(focused),
     selections,
     onChangeText: (text: string) => void changes.push(text),
     onSelectionChange: (selection: { start: number; end: number }) =>
@@ -81,12 +87,15 @@ function createOwner() {
 
 function renderComposer(first: TextReplacement) {
   const owner = createOwner();
+  const handle = React.createRef<MessageInputRef>();
   const composer = (shown: TextReplacement) => (
     <CoreRegistriesProvider>
       <ViewportProvider>
         <ToastProvider>
           <ComposerKeyboardScopeProvider isPaneFocused isActiveComposer isCommandCenterTarget>
             <MessageInput
+              ref={handle}
+              onFocusChange={owner.onFocusChange}
               value={shown.text}
               textReplacement={shown}
               onChangeText={owner.onChangeText}
@@ -107,6 +116,7 @@ function renderComposer(first: TextReplacement) {
   const view = render(composer(first));
   return {
     owner,
+    handle,
     show: (next: TextReplacement) => view.rerender(composer(next)),
     input: () => view.container.querySelector("textarea")!,
   };
@@ -148,5 +158,19 @@ describe("composer with the native prompt editor", () => {
 
     expect(composer.input()).toBe(first);
     expect(composer.input().value).toBe("stored draft");
+  });
+
+  it("counts as blurred once it is told to blur, whether or not the native input reports it", () => {
+    const composer = renderComposer(draft("a", 0, "sent"));
+    act(() => {
+      nativeViews
+        .get(composer.input())!
+        .onFocus?.({} as Parameters<NonNullable<TextInputProps["onFocus"]>>[0]);
+    });
+    expect(composer.owner.focusChanges).toEqual([true]);
+
+    act(() => composer.handle.current?.blur());
+
+    expect(composer.owner.focusChanges.at(-1)).toBe(false);
   });
 });
