@@ -22,6 +22,7 @@ import X from "lucide-react-native/icons/x";
 import { StyleSheet, withUnistyles } from "react-native-unistyles";
 import Animated from "react-native-reanimated";
 import { useTranslation } from "react-i18next";
+import { TAB_MENU_HOLD_MS } from "@/components/drag-reorder/drag-hold";
 import { SortableInlineList } from "@/components/sortable-inline-list";
 import type { WorkspaceTabDragData } from "@/components/workspace-tab-drag-session";
 import type {
@@ -562,6 +563,7 @@ function TabChip({
               {...(dragHandleProps?.listeners as object | undefined)}
               testID={`workspace-tab-${testIdentity}`}
               triggerRef={dragHandleProps?.setActivatorNodeRef as unknown as undefined}
+              longPressDelayMs={TAB_MENU_HOLD_MS}
               style={tabChipStyle}
               onPress={handleSelect}
               accessibilityRole="button"

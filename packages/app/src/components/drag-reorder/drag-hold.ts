@@ -1,3 +1,9 @@
+/**
+ * A tab held still this long opens its menu, after which the same touch no longer drags. Longer
+ * than the system's long press, so there is time to start the drag.
+ */
+export const TAB_MENU_HOLD_MS = 700;
+
 export interface TouchPoint {
   x: number;
   y: number;

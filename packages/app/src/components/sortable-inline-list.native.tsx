@@ -1,6 +1,8 @@
 import { useCallback, useMemo, type ReactElement } from "react";
 import { StyleSheet, View, type LayoutChangeEvent } from "react-native";
+import { GestureDetector } from "react-native-gesture-handler";
 import type { DraggableRenderItemInfo } from "./draggable-list.types";
+import { useNativeTabDragSource, useNativeTabDropTarget } from "./native-tab-drag";
 import type {
   SortableInlineItemBounds,
   SortableInlineItemStyle,
@@ -13,6 +15,9 @@ export function SortableInlineList<T>({
   data,
   keyExtractor,
   renderItem,
+  externalDndContext = false,
+  activeId = null,
+  getItemData,
   itemStyle,
   onItemLayout,
 }: SortableInlineListProps<T>): ReactElement {
@@ -27,6 +32,8 @@ export function SortableInlineList<T>({
             item={item}
             index={index}
             renderItem={renderItem}
+            isActive={activeId === id}
+            getItemData={externalDndContext ? getItemData : undefined}
             itemStyle={itemStyle}
             onItemLayout={onItemLayout}
           />
@@ -41,6 +48,8 @@ function SortableInlineListItem<T>({
   item,
   index,
   renderItem,
+  isActive,
+  getItemData,
   itemStyle,
   onItemLayout,
 }: {
@@ -48,9 +57,14 @@ function SortableInlineListItem<T>({
   item: T;
   index: number;
   renderItem: (info: DraggableRenderItemInfo<T>) => ReactElement;
+  isActive: boolean;
+  getItemData?: (item: T, index: number) => Record<string, unknown>;
   itemStyle?: SortableInlineItemStyle;
   onItemLayout?: (id: string, bounds: SortableInlineItemBounds) => void;
 }): ReactElement {
+  const itemData = useMemo(() => getItemData?.(item, index), [getItemData, item, index]);
+  const { gesture, holdProps } = useNativeTabDragSource(itemData);
+  const targetRef = useNativeTabDropTarget(itemData);
   const handleLayout = useCallback(
     (event: LayoutChangeEvent) => {
       const { x, width } = event.nativeEvent.layout;
@@ -62,16 +76,24 @@ function SortableInlineListItem<T>({
     item,
     index,
     drag: () => {},
-    isActive: false,
+    isActive,
   };
   const wrapperStyle = useMemo(
-    () => (itemStyle ? [styles.item, itemStyle] : styles.item),
-    [itemStyle],
+    () => [styles.item, itemStyle, isActive && styles.dragged],
+    [itemStyle, isActive],
   );
   return (
-    <View onLayout={onItemLayout ? handleLayout : undefined} style={wrapperStyle}>
-      {renderItem(info)}
-    </View>
+    <GestureDetector gesture={gesture}>
+      <View
+        {...holdProps}
+        ref={targetRef}
+        collapsable={false}
+        onLayout={onItemLayout ? handleLayout : undefined}
+        style={wrapperStyle}
+      >
+        {renderItem(info)}
+      </View>
+    </GestureDetector>
   );
 }
 
@@ -79,5 +101,8 @@ const styles = StyleSheet.create({
   item: {
     flexDirection: "row",
     flexGrow: 0,
+  },
+  dragged: {
+    opacity: 0.3,
   },
 });
