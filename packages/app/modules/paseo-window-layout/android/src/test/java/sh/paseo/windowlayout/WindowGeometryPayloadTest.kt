@@ -30,6 +30,18 @@ class WindowGeometryPayloadTest {
   }
 
   @Test
+  fun doesNotClearACaptionBarTheSystemAlreadyMovedTheContentBelow() {
+    val insets = InsetsPx(top = 53, right = 0, bottom = 20, left = 0)
+    val window = RectPx(0, 0, 2000, 1126)
+
+    assertEquals(
+      InsetsPx(top = 0, right = 0, bottom = 20, left = 0),
+      insets.coveringContent(window, content = RectPx(0, 53, 2000, 1126)),
+    )
+    assertEquals(insets, insets.coveringContent(window, content = window))
+  }
+
+  @Test
   fun returnsNullWhenBoundsOrDensityAreNonPositive() {
     assertNull(
       buildWindowGeometryPayload(
