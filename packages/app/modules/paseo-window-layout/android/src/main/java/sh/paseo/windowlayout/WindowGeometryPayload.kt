@@ -17,6 +17,18 @@ data class InsetsPx(
   val left: Int,
 )
 
+/**
+ * The part of the window's insets that still covers [content]. In a desktop window (Samsung DeX,
+ * Android desktop windowing) the system moves the content below the caption bar but keeps
+ * reporting the bar in the window's root insets, which would clear it twice.
+ */
+fun InsetsPx.coveringContent(window: RectPx, content: RectPx): InsetsPx = InsetsPx(
+  top = (top - (content.top - window.top)).coerceAtLeast(0),
+  right = (right - (window.right - content.right)).coerceAtLeast(0),
+  bottom = (bottom - (window.bottom - content.bottom)).coerceAtLeast(0),
+  left = (left - (content.left - window.left)).coerceAtLeast(0),
+)
+
 data class RectDp(
   val x: Double,
   val y: Double,

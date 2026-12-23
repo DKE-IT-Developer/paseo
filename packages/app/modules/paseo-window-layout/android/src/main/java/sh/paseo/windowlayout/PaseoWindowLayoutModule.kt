@@ -4,6 +4,7 @@ import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
 import android.content.res.Configuration
+import android.view.View
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.window.layout.FoldingFeature
@@ -44,6 +45,8 @@ class WindowLayoutView(
     importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
     ViewCompat.setOnApplyWindowInsetsListener(this) { _, insets ->
       publish(insets)
+      // Insets arrive before the layout pass that moves the content around a caption bar.
+      post { publish() }
       insets
     }
   }
@@ -139,7 +142,16 @@ class WindowLayoutView(
         ?: dispatchedInsets
         ?: return null
 
-    return Pair(windowBoundsPx, extractSafeAreaInsetsPx(rootInsets))
+    val insetsPx = extractSafeAreaInsetsPx(rootInsets)
+    val decor = activity?.window?.decorView
+    val content = decor?.findViewById<View>(android.R.id.content)
+    if (decor == null || content == null || !content.isLaidOut) return Pair(windowBoundsPx, insetsPx)
+    return Pair(windowBoundsPx, insetsPx.coveringContent(boundsInWindow(decor), boundsInWindow(content)))
+  }
+
+  private fun boundsInWindow(view: View): RectPx {
+    val (x, y) = IntArray(2).also(view::getLocationInWindow)
+    return RectPx(x, y, x + view.width, y + view.height)
   }
 
   private fun publish(dispatchedInsets: WindowInsetsCompat? = null) {
