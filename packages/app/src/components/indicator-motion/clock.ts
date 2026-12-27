@@ -1,6 +1,6 @@
 import { useEffect } from "react";
 import { Animated, Easing } from "react-native";
-import { HAS_COARSE_STEPS, INDICATOR_STEP_MS } from "./steps";
+import { indicatorPace } from "./pace";
 
 // The clock counts time in spans this long: a linear timing of one unit per millisecond, which the
 // native driver reads off the frame's timestamp. Only the end of a span comes back to the JS
@@ -19,6 +19,13 @@ const SPAN_MS = 10 * 60 * 1000;
 // decide frame by frame which side of the step it fell on. Turning each step over this fraction of
 // a step early puts the turn between two frames at all three rates.
 const STEP_LEAD = 1 / 8;
+
+// How long the clock takes to settle on a new speed.
+const GLIDE_MS = 600;
+
+// At a calm pace the ring takes ten of its steps a second. Each is still 1.2 px long, so it creeps
+// on like a watch's second hand instead of jumping.
+const CALM_SPEED = 1 / 3;
 
 /**
  * Milliseconds for which the clock has run, counted on the UI thread by React Native's native
@@ -50,6 +57,12 @@ export interface IndicatorClock {
    * counts on from it when it runs again, so a view bound to it stays where it stopped.
    */
   run(): () => void;
+  /**
+   * Lets the clock's time pass at `speed` times real time, for every cycle on it alike. The steps
+   * stay as they are and turn over less often, so a slower clock costs fewer frames without moving
+   * anything further at a time. A running clock glides to its new speed.
+   */
+  setSpeed(speed: number): void;
 }
 
 /** What advances the clock's value through one span, or until it is stopped. */
@@ -72,28 +85,13 @@ function countSpan(elapsedMs: Animated.Value, fromMs: number): ClockDriver {
   };
 }
 
-/**
- * Counts with one timer per step instead of the frame clock. The native driver's own tick on every
- * frame costs more than six steps a second do, so with coarse steps the JS thread hands it the time
- * once per step, as the loader's ticker does. A late timer publishes the time it is by then.
- */
-export function countSteps(elapsedMs: Animated.Value, fromMs: number): ClockDriver {
-  const startedAtMs = performance.now();
-  let timer: ReturnType<typeof setTimeout> | null = null;
-  const read = () => fromMs + performance.now() - startedAtMs;
-  function tick() {
-    const nowMs = read();
-    elapsedMs.setValue(nowMs);
-    const intoStep = (nowMs + INDICATOR_STEP_MS * STEP_LEAD) % INDICATOR_STEP_MS;
-    timer = setTimeout(tick, Math.ceil(INDICATOR_STEP_MS - intoStep));
-  }
-  return {
-    start: tick,
-    stop: (onHeld) => {
-      if (timer !== null) clearTimeout(timer);
-      onHeld(read());
-    },
-  };
+function glideNatively(value: Animated.Value, toValue: number, durationMs: number): void {
+  Animated.timing(value, {
+    toValue,
+    duration: durationMs,
+    easing: Easing.out(Easing.quad),
+    useNativeDriver: true,
+  }).start();
 }
 
 /**
@@ -106,6 +104,7 @@ export function createIndicatorClock(
   elapsedMs = new Animated.Value(0, { useNativeDriver: true }),
   now: () => number = () => performance.now(),
   drive: (elapsedMs: Animated.Value, fromMs: number) => ClockDriver = countSpan,
+  glide: (value: Animated.Value, toValue: number, durationMs: number) => void = glideNatively,
 ): IndicatorClock {
   let runners = 0;
   let ticking: ClockDriver | null = null;
@@ -114,10 +113,30 @@ export function createIndicatorClock(
   // While it does not: the time it holds.
   let heldMs = 0;
   let lastStopped: ClockDriver | null = null;
+  // The time that cycles read is `elapsed * speed + offset + slack`. A new speed changes the offset
+  // so that the time does not jump. The slack then takes up the old speed and lets go of it: easing
+  // out over the glide, it starts at the difference between the speeds and ends at none.
+  let speed = 1;
+  let offsetMs = 0;
+  let slackMs = 0;
+  let glideMs = 0;
+  let glideStartedAtMs = 0;
+  const speedValue = new Animated.Value(speed);
+  const offsetValue = new Animated.Value(offsetMs);
+  const slackValue = new Animated.Value(slackMs);
+  const timeMs = Animated.add(
+    Animated.add(Animated.multiply(elapsedMs, speedValue), offsetValue),
+    slackValue,
+  );
+
+  function readElapsedMs(): number {
+    return ticking ? now() - zeroAtMs : heldMs;
+  }
 
   function currentStepStartMs(stepMs: number): number {
-    const elapsed = ticking ? now() - zeroAtMs : heldMs;
-    return Math.floor(elapsed / stepMs) * stepMs;
+    const toGo = Math.max(0, 1 - (now() - glideStartedAtMs) / GLIDE_MS);
+    const time = readElapsedMs() * speed + offsetMs + slackMs - glideMs * toGo * toGo;
+    return Math.floor(time / stepMs) * stepMs;
   }
 
   function count(fromMs: number) {
@@ -147,7 +166,7 @@ export function createIndicatorClock(
       const lead = stepMs * STEP_LEAD;
       // Shift by a whole number of steps, forwards, so the position never goes negative.
       const shift = phase === "own" ? periodMs - (currentStepStartMs(stepMs || 1) % periodMs) : 0;
-      const position = Animated.modulo(Animated.add(elapsedMs, lead + shift), periodMs);
+      const position = Animated.modulo(Animated.add(timeMs, lead + shift), periodMs);
       if (!steps) {
         return position;
       }
@@ -165,14 +184,26 @@ export function createIndicatorClock(
         if (runners === 0) queueMicrotask(hold);
       };
     },
+    setSpeed(nextSpeed) {
+      const change = speed - nextSpeed;
+      if (change === 0) return;
+      offsetMs += change * readElapsedMs();
+      speed = nextSpeed;
+      speedValue.setValue(speed);
+      offsetValue.setValue(offsetMs);
+      if (!ticking) return;
+      glideMs = (change * GLIDE_MS) / 2;
+      slackMs += glideMs;
+      glideStartedAtMs = now();
+      glide(slackValue, slackMs, GLIDE_MS);
+    },
   };
 }
 
 /** One clock for indicators that must move as one, wherever they are on screen. */
-export const sharedIndicatorClock = createIndicatorClock(
-  undefined,
-  undefined,
-  HAS_COARSE_STEPS ? countSteps : countSpan,
+export const sharedIndicatorClock = createIndicatorClock();
+indicatorPace.subscribe(() =>
+  sharedIndicatorClock.setSpeed(indicatorPace.isCalm() ? CALM_SPEED : 1),
 );
 
 /** Runs the clock for as long as an indicator bound to it is moving. */

@@ -1,8 +1,8 @@
 import { useEffect } from "react";
-import { Animated, View } from "react-native";
+import { Animated, Platform, View } from "react-native";
 import { useIndicatorMotion } from "@/components/indicator-motion";
 import { sharedIndicatorClock } from "@/components/indicator-motion/clock";
-import { HAS_COARSE_STEPS, INDICATOR_STEP_MS } from "@/components/indicator-motion/steps";
+import { INDICATOR_STEP_MS, getIndicatorSteps } from "@/components/indicator-motion/steps";
 import { type SyncedLoaderProps, useSyncedLoaderLayout } from "./layout";
 import {
   SYNCED_LOADER_DOT_COUNT,
@@ -20,30 +20,33 @@ const STEPS = DOTS;
 const step = new Animated.Value(SYNCED_LOADER_RESTING_STEP, { useNativeDriver: true });
 const ticker = createSyncedLoaderStepTicker((nextStep) => step.setValue(nextStep));
 
-// With coarse steps the ring and the shimmer move as slowly as the loader, so it joins their clock
-// and all three change on the same frames.
-const pace = HAS_COARSE_STEPS ? sharedIndicatorClock : ticker;
-const shownStep = HAS_COARSE_STEPS
-  ? Animated.divide(
-      sharedIndicatorClock.cycle(SYNCED_LOADER_DURATION_MS, { steps: SYNCED_LOADER_DOT_COUNT }),
-      INDICATOR_STEP_MS,
-    )
-  : step;
+// On Android the loader rides the ring's clock instead. A step of its own there costs a frame the
+// ring would not have drawn, and it would keep its speed when the ring calms down. On the ring's
+// steps the dots can also fade from one step into the next for free.
+const RIDES_CLOCK = Platform.OS === "android";
+const FADE_STEPS = getIndicatorSteps(SYNCED_LOADER_DURATION_MS);
+const FADE_PERIOD_MS = FADE_STEPS * INDICATOR_STEP_MS;
 
-const blinking = DOTS.map((dot) => ({
-  opacity: shownStep.interpolate({
-    inputRange: STEPS,
-    outputRange: STEPS.map((atStep) => getSyncedLoaderDotOpacity(atStep, dot)),
-  }),
-}));
+const pace = RIDES_CLOCK ? sharedIndicatorClock : ticker;
+
+function blink(dot: number) {
+  const opacities = STEPS.map((atStep) => getSyncedLoaderDotOpacity(atStep, dot));
+  if (!RIDES_CLOCK) return step.interpolate({ inputRange: STEPS, outputRange: opacities });
+  return sharedIndicatorClock.cycle(FADE_PERIOD_MS, { steps: FADE_STEPS }).interpolate({
+    inputRange: [...STEPS, STEPS.length].map((at) => (at * FADE_PERIOD_MS) / STEPS.length),
+    outputRange: [...opacities, opacities[0]],
+  });
+}
+
+const blinking = DOTS.map((dot) => ({ opacity: blink(dot) }));
 
 const resting = DOTS.map((dot) => ({
   opacity: getSyncedLoaderDotOpacity(SYNCED_LOADER_RESTING_STEP, dot),
 }));
 
 /**
- * Native loader. The step changes six times a cycle, so a timer wakes the JS thread six times a
- * cycle and hands the step to the native animation driver. No frame callback runs between steps.
+ * Native loader. On iOS the step changes six times a cycle, so a timer wakes the JS thread six times
+ * a cycle and hands the step to the native animation driver. No frame callback runs between steps.
  */
 export function SyncedLoader(props: SyncedLoaderProps) {
   const layout = useSyncedLoaderLayout(props);

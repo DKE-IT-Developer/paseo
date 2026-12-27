@@ -106,19 +106,28 @@ frames a second for both. A shimmer whose steps fell between the ring's would ho
   draws about 36 frames a second: 30 for the ring and the shimmer, the rest for the loader and the
   elapsed counter.
 
-### Android
+### A calm pace on Android
 
-Android moves all three indicators six times a second (`HAS_COARSE_STEPS`). On a Galaxy Tab S8+ in
-DeX, thirty steps a second held 75% of a core in the app and 60 to 72% in SurfaceFlinger while an
-agent ran, also behind another window; minimized, both fell to nothing. What costs there is the
-number of frames, not the ring.
+On a Galaxy Tab S8+ in DeX, thirty steps a second held 75% of a core in the app and 60 to 72% in
+SurfaceFlinger while an agent ran, also behind another window; minimized, both fell to nothing.
+What costs there is the number of frames, not how the ring is driven. While somebody uses the app
+its window is drawn again anyway and the indicators ride along. Left alone, they are the only thing
+that draws.
 
-- The step is the loader's, 158 ms. A turn of the ring is eight steps, 1.27 seconds. A shimmer pass
-  takes twice as long as elsewhere, so the band still overlaps its last position.
-- One timer per step drives the shared clock (`countSteps`), and the loader joins that clock. Ring,
-  shimmer and loader then change on the same frames, and no frame callback runs between them.
+So on Android the indicators calm down (`indicator-motion/pace.ts`) ten seconds after the last touch
+or keystroke, and at once when another window takes the focus. A touch, a keystroke or the focus
+brings them back.
 
-What the rest of this page says about 30 steps a second and the native frame clock holds for iOS.
+- The shared clock then runs at a third of its speed (`setSpeed`), so the ring takes ten steps a
+  second. The steps themselves do not change.
+- Do not cut frames by making the steps longer. What reads as jumping is how far the ring moves in
+  one step: at 1.2 px it creeps on like a watch's second hand, also at ten steps a second. Eight
+  steps of 45° at six a second were tried, and that jumps.
+- The clock glides from one speed to the other, and no step is skipped or repeated on the way.
+- The shimmer is not drawn at a calm pace. Its band moves up to a fifth of its own width per step,
+  which flickers at ten steps a second.
+- The loader rides the ring's clock and fades between its six steps on the ring's frames, so it adds
+  none and calms down with it.
 
 ## Web
 
@@ -190,7 +199,7 @@ the clock started from. The driver
 starts the clock a frame or two later, so a pass can start one step early or late. The band starts
 one band width outside the label, so this does not show.
 
-The loader changes six times per cycle, so it does not ride the frame clock. `step-ticker.ts` wakes
+On iOS the loader changes six times per cycle, so it does not ride the frame clock. `step-ticker.ts` wakes
 the JS thread once per step and publishes the step into a native `Animated.Value`. A wake-up that
 arrives late publishes the step that is current by then, so the loader never drifts. Every loader
 reads the one value, so they all show the same step.

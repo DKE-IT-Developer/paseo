@@ -5,6 +5,7 @@ import Svg, { Defs, Rect, Stop, LinearGradient as SvgLinearGradient } from "reac
 import { useIndicatorMotion } from "@/components/indicator-motion";
 import { supportsMaskedEffects } from "@/constants/platform";
 import { sharedIndicatorClock, useRunningClock } from "@/components/indicator-motion/clock";
+import { useIndicatorCalm } from "@/components/indicator-motion/pace";
 import { type LabelShimmerProps, getRowSweep, getShimmerCycle } from "./sweep";
 
 export { useLabelMeasurements } from "./measurements";
@@ -68,12 +69,15 @@ export const LabelShimmer = memo(function LabelShimmer({
   // Without an alpha-mask compositor the band would paint as a bare white bar.
   const measured = supportsMaskedEffects && rowSize.width > 0 && rowSize.height > 0;
   const motion = useIndicatorMotion();
+  // The band moves up to a fifth of its own width per step. That reads as a sweep at thirty steps a
+  // second and as flicker at the calm ten, so at a calm pace it is not there.
+  const calm = useIndicatorCalm();
   // A held band stays on the clock, so it keeps its place and its pass.
-  const sweeping = motion !== "resting" && measured;
+  const sweeping = motion !== "resting" && !calm && measured;
   const [gradientId] = useState(
     () => `shimmer-gradient-${Math.random().toString(36).substring(2, 9)}`,
   );
-  useRunningClock(sharedIndicatorClock, motion === "moving" && measured);
+  useRunningClock(sharedIndicatorClock, motion === "moving" && sweeping);
 
   const { durationMs, steps } = getShimmerCycle(label, secondaryLabel);
   const { peakWidth, fromX, toX } = getRowSweep(rowSize.width);
