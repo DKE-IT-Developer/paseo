@@ -1,9 +1,12 @@
 import { useEffect } from "react";
 import { Animated, View } from "react-native";
 import { useIndicatorMotion } from "@/components/indicator-motion";
+import { sharedIndicatorClock } from "@/components/indicator-motion/clock";
+import { HAS_COARSE_STEPS, INDICATOR_STEP_MS } from "@/components/indicator-motion/steps";
 import { type SyncedLoaderProps, useSyncedLoaderLayout } from "./layout";
 import {
   SYNCED_LOADER_DOT_COUNT,
+  SYNCED_LOADER_DURATION_MS,
   SYNCED_LOADER_RESTING_STEP,
   getSyncedLoaderDotOpacity,
 } from "./state";
@@ -17,8 +20,18 @@ const STEPS = DOTS;
 const step = new Animated.Value(SYNCED_LOADER_RESTING_STEP, { useNativeDriver: true });
 const ticker = createSyncedLoaderStepTicker((nextStep) => step.setValue(nextStep));
 
+// With coarse steps the ring and the shimmer move as slowly as the loader, so it joins their clock
+// and all three change on the same frames.
+const pace = HAS_COARSE_STEPS ? sharedIndicatorClock : ticker;
+const shownStep = HAS_COARSE_STEPS
+  ? Animated.divide(
+      sharedIndicatorClock.cycle(SYNCED_LOADER_DURATION_MS, { steps: SYNCED_LOADER_DOT_COUNT }),
+      INDICATOR_STEP_MS,
+    )
+  : step;
+
 const blinking = DOTS.map((dot) => ({
-  opacity: step.interpolate({
+  opacity: shownStep.interpolate({
     inputRange: STEPS,
     outputRange: STEPS.map((atStep) => getSyncedLoaderDotOpacity(atStep, dot)),
   }),
@@ -40,7 +53,7 @@ export function SyncedLoader(props: SyncedLoaderProps) {
 
   useEffect(() => {
     if (!moving) return;
-    return ticker.run();
+    return pace.run();
   }, [moving]);
 
   return (
