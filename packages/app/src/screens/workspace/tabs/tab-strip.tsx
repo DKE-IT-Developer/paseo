@@ -430,6 +430,9 @@ interface TabPointer {
   x: number;
   y: number;
 }
+// Long enough to move a held tab before its menu opens.
+const TAB_MENU_HOLD_MS = 700;
+
 const TabRowHover = createContext<{
   pointer: React.RefObject<TabPointer | null>;
   tabCount: number;
@@ -560,7 +563,11 @@ function TabChip({
           <TooltipTrigger asChild triggerRefProp="triggerRef">
             <ContextMenuTrigger
               testID={`workspace-tab-${testIdentity}`}
-              enabled={!isDragging}
+              // A finger that holds a tab lifts it for a drag before this menu is due. Letting go
+              // without moving cancels the drag, so the menu may open over it. Do not disable the
+              // list instead: gesture-handler crashes when a pan is disabled in mid-touch.
+              enabled={isNative || !isDragging}
+              longPressDelayMs={TAB_MENU_HOLD_MS}
               style={tabChipStyle}
               onPress={handleSelect}
               accessibilityRole="button"
