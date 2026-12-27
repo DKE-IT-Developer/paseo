@@ -1,6 +1,7 @@
 import { Animated } from "react-native";
-import { describe, expect, test } from "vitest";
-import { type ClockDriver, createIndicatorClock } from "./clock";
+import { describe, expect, test, vi } from "vitest";
+import { type ClockDriver, countSteps, createIndicatorClock } from "./clock";
+import { INDICATOR_STEP_MS } from "./steps";
 
 const PERIOD_MS = 900;
 const STEPS = 27;
@@ -266,5 +267,31 @@ describe("indicator clock", () => {
     stop();
 
     expect(read(shimmer)).toBeLessThan(STEP_MS);
+  });
+
+  test("counting by step publishes the time once a step, just after it turns, and holds it", async () => {
+    vi.useFakeTimers();
+    try {
+      const elapsedMs = new Animated.Value(0);
+      const clock = createIndicatorClock(elapsedMs, undefined, countSteps);
+      const position = clock.cycle(8 * INDICATOR_STEP_MS, { steps: 8 });
+      const shown: number[] = [];
+      elapsedMs.addListener(() => shown.push(Math.round(read(position) / INDICATOR_STEP_MS)));
+
+      const stop = clock.run();
+      vi.advanceTimersByTime(8 * INDICATOR_STEP_MS);
+      stop();
+      await commit();
+      expect(shown).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 0]);
+
+      vi.advanceTimersByTime(1000);
+      expect(shown).toHaveLength(9);
+      const stopAgain = clock.run();
+      expect(shown.at(-1)).toBe(0);
+      stopAgain();
+      await commit();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

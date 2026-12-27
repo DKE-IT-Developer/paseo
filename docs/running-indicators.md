@@ -106,6 +106,20 @@ frames a second for both. A shimmer whose steps fell between the ring's would ho
   draws about 36 frames a second: 30 for the ring and the shimmer, the rest for the loader and the
   elapsed counter.
 
+### Android
+
+Android moves all three indicators six times a second (`HAS_COARSE_STEPS`). On a Galaxy Tab S8+ in
+DeX, thirty steps a second held 75% of a core in the app and 60 to 72% in SurfaceFlinger while an
+agent ran, also behind another window; minimized, both fell to nothing. What costs there is the
+number of frames, not the ring.
+
+- The step is the loader's, 158 ms. A turn of the ring is eight steps, 1.27 seconds. A shimmer pass
+  takes twice as long as elsewhere, so the band still overlaps its last position.
+- One timer per step drives the shared clock (`countSteps`), and the loader joins that clock. Ring,
+  shimmer and loader then change on the same frames, and no frame callback runs between them.
+
+What the rest of this page says about 30 steps a second and the native frame clock holds for iOS.
+
 ## Web
 
 `useIndicatorLoop` runs a keyframe loop through the Web Animations API (`element.animate`). The

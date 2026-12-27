@@ -1,4 +1,8 @@
-import { INDICATOR_STEP_MS, getIndicatorSteps } from "@/components/indicator-motion/steps";
+import {
+  HAS_COARSE_STEPS,
+  INDICATOR_STEP_MS,
+  getIndicatorSteps,
+} from "@/components/indicator-motion/steps";
 import type { RenderQualifier } from "@/components/row-qualifier";
 import type { StyleProp, TextStyle, ViewStyle } from "react-native";
 
@@ -56,7 +60,8 @@ export function getShimmerCycle(label: string, secondaryLabel: string | undefine
   const characters = label.trim().length + (secondaryLabel?.trim().length ?? 0);
   const shortLabelAdjustment = characters <= 12 ? 0.25 : 0;
   const seconds = Math.max(1, Math.min(2.3, 1.25 + characters * 0.008 - shortLabelAdjustment));
-  const steps = getIndicatorSteps(seconds * 1000);
+  // At the smooth speed a coarse step would throw the band past its own width, so it goes slower.
+  const steps = getIndicatorSteps(seconds * (HAS_COARSE_STEPS ? 2000 : 1000));
   return { durationMs: steps * INDICATOR_STEP_MS, steps };
 }
 

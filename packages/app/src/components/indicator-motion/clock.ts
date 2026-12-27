@@ -1,5 +1,6 @@
 import { useEffect } from "react";
 import { Animated, Easing } from "react-native";
+import { HAS_COARSE_STEPS, INDICATOR_STEP_MS } from "./steps";
 
 // The clock counts time in spans this long: a linear timing of one unit per millisecond, which the
 // native driver reads off the frame's timestamp. Only the end of a span comes back to the JS
@@ -68,6 +69,30 @@ function countSpan(elapsedMs: Animated.Value, fromMs: number): ClockDriver {
   return {
     start: (onEnd) => span.start(onEnd),
     stop: (onHeld) => elapsedMs.stopAnimation(onHeld),
+  };
+}
+
+/**
+ * Counts with one timer per step instead of the frame clock. The native driver's own tick on every
+ * frame costs more than six steps a second do, so with coarse steps the JS thread hands it the time
+ * once per step, as the loader's ticker does. A late timer publishes the time it is by then.
+ */
+export function countSteps(elapsedMs: Animated.Value, fromMs: number): ClockDriver {
+  const startedAtMs = performance.now();
+  let timer: ReturnType<typeof setTimeout> | null = null;
+  const read = () => fromMs + performance.now() - startedAtMs;
+  function tick() {
+    const nowMs = read();
+    elapsedMs.setValue(nowMs);
+    const intoStep = (nowMs + INDICATOR_STEP_MS * STEP_LEAD) % INDICATOR_STEP_MS;
+    timer = setTimeout(tick, Math.ceil(INDICATOR_STEP_MS - intoStep));
+  }
+  return {
+    start: tick,
+    stop: (onHeld) => {
+      if (timer !== null) clearTimeout(timer);
+      onHeld(read());
+    },
   };
 }
 
@@ -144,7 +169,11 @@ export function createIndicatorClock(
 }
 
 /** One clock for indicators that must move as one, wherever they are on screen. */
-export const sharedIndicatorClock = createIndicatorClock();
+export const sharedIndicatorClock = createIndicatorClock(
+  undefined,
+  undefined,
+  HAS_COARSE_STEPS ? countSteps : countSpan,
+);
 
 /** Runs the clock for as long as an indicator bound to it is moving. */
 export function useRunningClock(clock: IndicatorClock, moving: boolean): void {
