@@ -240,4 +240,25 @@ describe("hardware-keyboard-submit chord controller", () => {
 
     expect(calls).toEqual(["second"]);
   });
+
+  it("keeps the chords of the composer that takes focus when the one that lost it lets go late", () => {
+    const keyboard = createFakeChordKeyboard();
+    const left = createHardwareKeyboardSubmitChordController(keyboard);
+    const right = createHardwareKeyboardSubmitChordController(keyboard);
+    const calls: string[] = [];
+    left.setOnSubmit(() => calls.push("left"));
+    right.setOnSubmit(() => calls.push("right"));
+
+    left.setChords(["Control+Enter"]);
+    right.setChords(["Control+Enter"]);
+    keyboard.press();
+    left.setChords([]);
+    keyboard.press();
+
+    expect(keyboard.chords).toEqual(["Control+Enter"]);
+    expect(calls).toEqual(["right", "right"]);
+
+    right.setChords([]);
+    expect(keyboard.chords).toEqual([]);
+  });
 });

@@ -4,7 +4,7 @@ import { isCompactViewportWidth } from "./viewport-model";
 
 /**
  * How the app shell lays out a workspace: compact (one tab at a time, plus sheets), a single
- * wide pane (touch tablets, which cannot render splits), or split panes.
+ * wide pane (a target that cannot render splits), or split panes.
  */
 export type WorkspaceLayoutMode = "compact" | "single-pane" | "split-panes";
 

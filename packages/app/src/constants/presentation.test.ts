@@ -10,7 +10,7 @@ describe("presentation capabilities per target", () => {
       usesDesktopPopoverSpacing: false,
       showsSidebarServiceStatus: false,
       opensSupportingViewsInWorkspace: false,
-      supportsDesktopPaneSplits: false,
+      supportsDesktopPaneSplits: true,
       initialUiBaseFontSize: 15,
       initialContentFontSize: 16,
       usesMobileContentFontMigration: true,

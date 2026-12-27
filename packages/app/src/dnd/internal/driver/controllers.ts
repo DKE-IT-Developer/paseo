@@ -131,20 +131,27 @@ export function decideNativePanMove(input: {
 
 export function makeTimer(h: TimerHost) {
   let id: TimerHandle | null = null;
+  let due: (() => void) | null = null;
   const clear = h.clearTimer ?? ((t: TimerHandle) => clearTimeout(t));
   const set = h.setTimer ?? ((cb: () => void, ms: number) => setTimeout(cb, ms));
   const stop = () => {
     if (id !== null) clear(id);
     id = null;
+    due = null;
+  };
+  /** Runs what the timer is waiting for now instead of later. */
+  const flush = () => {
+    const cb = due;
+    stop();
+    cb?.();
   };
   return {
     stop,
+    flush,
     start: (cb: () => void, ms: number) => {
       stop();
-      id = set(() => {
-        id = null;
-        cb();
-      }, ms);
+      due = cb;
+      id = set(flush, ms);
     },
   };
 }

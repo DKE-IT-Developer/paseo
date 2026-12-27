@@ -108,6 +108,7 @@ export function stepNativePanTouchesMove(
   state: NativePanWorkletState,
   event: NativePanTouchEvent,
   hasSimultaneous: boolean,
+  byMouse = false,
 ): { action: "none" } | { action: "fail"; failPendingSid: number | null } | { action: "activate" } {
   "worklet";
   const t = event.changedTouches.find((touch) => touch.id === state.primaryTouchId.value);
@@ -125,6 +126,8 @@ export function stepNativePanTouchesMove(
     hasSimultaneous,
   });
   if (decision === "fail") {
+    // A mouse does not hold first: the row arms the drag when it sees the same movement.
+    if (byMouse && !isArmed) return { action: "none" };
     if (isArmed) {
       state.armed.value = false;
       state.driveOverlayOnUI.value = false;
@@ -226,6 +229,7 @@ type GroupPhase =
       origin: { x: number; y: number };
       touchId: string | number | null;
       claimedFromUnclaimed: boolean;
+      byMouse: boolean;
     }
   | {
       status: "activating";
@@ -249,7 +253,7 @@ export function createNativeDragGroupController(
 ) {
   let groupDisabled = initial?.disabled ?? false;
   let phase: GroupPhase = { status: "idle" };
-  let unclaimedPan: { sid: number; x: number; y: number } | null = null;
+  let unclaimedPan: { sid: number; x: number; y: number; byMouse: boolean } | null = null;
   let lastPanSid = 0;
   let nextRowToken = 0;
   const rows = new Map<number, NativeGroupRowEntry>();
@@ -294,10 +298,20 @@ export function createNativeDragGroupController(
     panX: number,
     panY: number,
     claimedFromUnclaimed: boolean,
+    byMouse: boolean,
   ) => {
     timer.stop();
     unclaimedPan = null;
-    phase = { status: "pending", rowToken, sid, fromHandle, origin, touchId, claimedFromUnclaimed };
+    phase = {
+      status: "pending",
+      rowToken,
+      sid,
+      fromHandle,
+      origin,
+      touchId,
+      claimedFromUnclaimed,
+      byMouse,
+    };
     timer.start(() => {
       if (phase.status !== "pending" || phase.sid !== sid || phase.rowToken !== rowToken) return;
       if (groupDisabled) {
@@ -388,7 +402,7 @@ export function createNativeDragGroupController(
     if (unclaimedPan) {
       const pan = unclaimedPan;
       unclaimedPan = null;
-      startPending(rowToken, pan.sid, fromHandle, origin, touchId, pan.x, pan.y, true);
+      startPending(rowToken, pan.sid, fromHandle, origin, touchId, pan.x, pan.y, true, pan.byMouse);
     } else {
       phase = { status: "waiting-pan", rowToken, fromHandle, origin, touchId };
     }
@@ -406,7 +420,10 @@ export function createNativeDragGroupController(
     if (phase.status !== "waiting-pan" && phase.status !== "pending") return false;
     if (phase.rowToken !== rowToken || phase.fromHandle !== fromHandle) return false;
     if (phase.touchId !== null && touchId !== null && phase.touchId !== touchId) return false;
-    if (kind === "end" || exceedsNativeHoldSlop(x - phase.origin.x, y - phase.origin.y)) {
+    const moved = exceedsNativeHoldSlop(x - phase.origin.x, y - phase.origin.y);
+    if (kind === "move" && moved && phase.status === "pending" && phase.byMouse) {
+      timer.flush();
+    } else if (kind === "end" || moved) {
       cancelPending();
     }
     return true;
@@ -455,7 +472,7 @@ export function createNativeDragGroupController(
       kind === "start"
         ? startRowTouch(rowToken, fromHandle, x, y, touchCount, touchId)
         : updateRowTouch(rowToken, kind, fromHandle, x, y, touchId),
-    beginPanTouch: (sid: number, x: number, y: number) => {
+    beginPanTouch: (sid: number, x: number, y: number, byMouse = false) => {
       if (sid <= lastPanSid) return;
       lastPanSid = sid;
       if (groupDisabled) {
@@ -473,7 +490,7 @@ export function createNativeDragGroupController(
         const entry = rows.get(phase.rowToken);
         if (!entry || entry.source.disabled) {
           phase = { status: "idle" };
-          unclaimedPan = { sid, x, y };
+          unclaimedPan = { sid, x, y, byMouse };
           return;
         }
         startPending(
@@ -485,6 +502,7 @@ export function createNativeDragGroupController(
           x,
           y,
           false,
+          byMouse,
         );
         return;
       }
@@ -492,11 +510,11 @@ export function createNativeDragGroupController(
       if (autoToken !== null) {
         const entry = rows.get(autoToken);
         if (entry && !entry.source.disabled && !entry.source.handleOnly) {
-          startPending(autoToken, sid, false, { x, y }, null, x, y, false);
+          startPending(autoToken, sid, false, { x, y }, null, x, y, false, byMouse);
           return;
         }
       }
-      unclaimedPan = { sid, x, y };
+      unclaimedPan = { sid, x, y, byMouse };
     },
     failPendingOnScroll: (sid: number) => {
       if (unclaimedPan?.sid === sid) {

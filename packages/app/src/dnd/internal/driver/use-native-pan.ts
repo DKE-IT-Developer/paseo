@@ -8,7 +8,12 @@ import {
   type RefObject,
 } from "react";
 import * as Haptics from "expo-haptics";
-import { Gesture, type GestureType, type PanGesture } from "react-native-gesture-handler";
+import {
+  Gesture,
+  PointerType,
+  type GestureType,
+  type PanGesture,
+} from "react-native-gesture-handler";
 import { useSharedValue } from "react-native-reanimated";
 import { scheduleOnRN } from "react-native-worklets";
 import { useContentDrag } from "@/components/ui/content-drag";
@@ -28,7 +33,7 @@ import {
 } from "./native-drag-group";
 
 export interface NativePanCallbacks {
-  beginPanTouch: (sid: number, x: number, y: number) => void;
+  beginPanTouch: (sid: number, x: number, y: number, byMouse: boolean) => void;
   failPendingOnScroll: (sid: number) => void;
   move: (sid: number, x: number, y: number) => void;
   end: (sid: number, ok: boolean, x: number, y: number) => void;
@@ -120,6 +125,9 @@ export function useNativePan<T extends NativePanCallbacks>({
   );
 
   const hasSimultaneous = Boolean(simultaneousGestureRef);
+  // A tab follows a mouse at once, as on the web. A vertical list keeps the hold, because there
+  // Android scrolls with a mouse drag.
+  const dragsWithMouse = axis !== "vertical";
   const { beginPanTouch, failPendingOnScroll, move, end, finalize } = controller;
   const panRef = useRef<GestureType | undefined>(undefined);
 
@@ -131,11 +139,13 @@ export function useNativePan<T extends NativePanCallbacks>({
       .onTouchesDown((e) => {
         "worklet";
         const started = stepNativePanTouchesDown(panState, e);
-        if (started) scheduleOnRN(beginPanTouch, started.sid, started.x, started.y);
+        const byMouse = dragsWithMouse && e.pointerType === PointerType.MOUSE;
+        if (started) scheduleOnRN(beginPanTouch, started.sid, started.x, started.y, byMouse);
       })
       .onTouchesMove((e, sm) => {
         "worklet";
-        const result = stepNativePanTouchesMove(panState, e, hasSimultaneous);
+        const byMouse = dragsWithMouse && e.pointerType === PointerType.MOUSE;
+        const result = stepNativePanTouchesMove(panState, e, hasSimultaneous, byMouse);
         if (result.action === "fail") {
           if (result.failPendingSid !== null) {
             scheduleOnRN(failPendingOnScroll, result.failPendingSid);
@@ -174,6 +184,7 @@ export function useNativePan<T extends NativePanCallbacks>({
   }, [
     beginPanTouch,
     disabled,
+    dragsWithMouse,
     end,
     failPendingOnScroll,
     finalize,

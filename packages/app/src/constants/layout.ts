@@ -67,8 +67,8 @@ export function useIsCompactFormFactor(): boolean {
   return useIsCompactViewport();
 }
 
-// Keep splitting distinct from desktop-width layout: touch tablets use the desktop shell
-// without split panes.
+// Keep splitting distinct from desktop-width layout: a target can use the desktop shell without
+// split panes.
 export function supportsDesktopPaneSplits(): boolean {
   return presentationSupportsDesktopPaneSplits;
 }

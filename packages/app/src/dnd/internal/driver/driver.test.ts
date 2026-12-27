@@ -501,6 +501,28 @@ describe("NativeDragGroupController", () => {
     expect(env.group.isIdle()).toBe(true);
   });
 
+  it("arms a mouse drag as soon as it moves past the slop, and a click never drags", () => {
+    const env = setupGroup("both");
+
+    env.group.onRowTouch(env.rowA, "start", false, 15, 50);
+    env.group.beginPanTouch(1, 15, 50, true);
+    env.group.onRowTouch(env.rowA, "move", false, 18, 50);
+    expect(env.session.getStatus()).toBe("idle");
+    env.group.onRowTouch(env.rowA, "move", false, 20, 50);
+    expect(env.session.isDraggingSource("r1")).toBe(true);
+    expect(env.armed).toEqual([{ sid: 1, x: 15, y: 50, axis: "both" }]);
+    env.group.move(1, 60, 50);
+    env.group.end(1, true, 60, 50);
+    env.group.finalize(1);
+    expect(env.drops).toEqual([{ id: "r1", x: 60, y: 50 }]);
+
+    env.group.onRowTouch(env.rowA, "start", false, 15, 50);
+    env.group.beginPanTouch(2, 15, 50, true);
+    env.group.onRowTouch(env.rowA, "end", false, 15, 50);
+    env.timers.advance(180);
+    expect([env.session.getStatus(), env.group.isIdle()]).toEqual(["idle", true]);
+  });
+
   it("handles group lifecycle: handleOnly gating, cancel, row unmount, and group dispose", () => {
     const env = setupGroup();
 

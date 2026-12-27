@@ -12,6 +12,12 @@ import {
   type HardwareKeyboardSubmitChordController,
 } from "./hardware-keyboard-submit-controller";
 
+/** The one key source of the app, which every composer shares. */
+const KEY_SOURCE = {
+  addListener: addHardwareKeyboardSubmitListener,
+  setChords: setHardwareKeyboardSubmitChords,
+};
+
 interface UseAndroidHardwareKeyboardSubmitInput {
   /** The Return chords the composer sends with right now; empty while it cannot send. */
   chords: readonly HardwareKeyboardSubmitChord[];
@@ -21,10 +27,7 @@ interface UseAndroidHardwareKeyboardSubmitInput {
 export function useAndroidHardwareKeyboardSubmit(input: UseAndroidHardwareKeyboardSubmitInput) {
   const controllerRef = useRef<HardwareKeyboardSubmitChordController | null>(null);
   if (!controllerRef.current) {
-    controllerRef.current = createHardwareKeyboardSubmitChordController({
-      addListener: addHardwareKeyboardSubmitListener,
-      setChords: setHardwareKeyboardSubmitChords,
-    });
+    controllerRef.current = createHardwareKeyboardSubmitChordController(KEY_SOURCE);
   }
   const controller = controllerRef.current;
 
