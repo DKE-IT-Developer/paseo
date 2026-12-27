@@ -1,7 +1,6 @@
-import { Animated } from "react-native";
-import { describe, expect, test, vi } from "vitest";
-import { type ClockDriver, countSteps, createIndicatorClock } from "./clock";
-import { INDICATOR_STEP_MS } from "./steps";
+import { Animated, Easing } from "react-native";
+import { describe, expect, test } from "vitest";
+import { type ClockDriver, createIndicatorClock } from "./clock";
 
 const PERIOD_MS = 900;
 const STEPS = 27;
@@ -269,29 +268,102 @@ describe("indicator clock", () => {
     expect(read(shimmer)).toBeLessThan(STEP_MS);
   });
 
-  test("counting by step publishes the time once a step, just after it turns, and holds it", async () => {
-    vi.useFakeTimers();
-    try {
-      const elapsedMs = new Animated.Value(0);
-      const clock = createIndicatorClock(elapsedMs, undefined, countSteps);
-      const position = clock.cycle(8 * INDICATOR_STEP_MS, { steps: 8 });
-      const shown: number[] = [];
-      elapsedMs.addListener(() => shown.push(Math.round(read(position) / INDICATOR_STEP_MS)));
+  // Shows a running clock on a 60 Hz display, and plays its glides the way the native driver does.
+  function display() {
+    let nowMs = 0;
+    let glide = { value: new Animated.Value(0), from: 0, to: 0, startMs: 0, durationMs: 1 };
+    const elapsedMs = new Animated.Value(0);
+    const clock = createIndicatorClock(
+      elapsedMs,
+      () => nowMs,
+      heldDriver().drive,
+      (value, to, durationMs) => {
+        glide = { value, from: read(value), to, startMs: nowMs, durationMs };
+      },
+    );
+    clock.run();
+    return {
+      clock,
+      /** The step a cycle is on at each frame of the next `durationMs`. */
+      show(cycle: object, durationMs: number): number[] {
+        return frames(60, (durationMs * 60) / 1000).map(() => {
+          nowMs += 1000 / 60;
+          elapsedMs.setValue(nowMs);
+          const { value, from, to, startMs } = glide;
+          const played = Math.min(1, (nowMs - startMs) / glide.durationMs);
+          value.setValue(from + (to - from) * Easing.out(Easing.quad)(played));
+          return Math.round(read(cycle) / STEP_MS);
+        });
+      },
+    };
+  }
 
-      const stop = clock.run();
-      vi.advanceTimersByTime(8 * INDICATOR_STEP_MS);
-      stop();
-      await commit();
-      expect(shown).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 0]);
+  // How many steps the cycle moved on from one frame to the next.
+  function advances(steps: number[]): number[] {
+    return steps.slice(1).map((step, frame) => (step - steps[frame] + STEPS) % STEPS);
+  }
 
-      vi.advanceTimersByTime(1000);
-      expect(shown).toHaveLength(9);
-      const stopAgain = clock.run();
-      expect(shown.at(-1)).toBe(0);
-      stopAgain();
-      await commit();
-    } finally {
-      vi.useRealTimers();
+  function sum(values: number[]): number {
+    return values.reduce((total, value) => total + value, 0);
+  }
+
+  test("a slower clock moves on by the same steps, less often", () => {
+    const { clock, show } = display();
+    const ring = clock.cycle(PERIOD_MS, { steps: STEPS });
+    const shown = show(ring, 3000);
+    clock.setSpeed(1 / 3);
+    shown.push(...show(ring, 3000));
+    clock.setSpeed(1);
+    shown.push(...show(ring, 3000));
+
+    const moved = advances(shown);
+    expect(new Set(moved)).toEqual(new Set([0, 1]));
+    expect(sum(moved.slice(60, 120))).toBe(30);
+    expect(sum(moved.slice(240, 300))).toBe(10);
+    expect(sum(moved.slice(420, 480))).toBe(30);
+  });
+
+  test("a clock that changes pace again before it settled still never skips a step", () => {
+    const { clock, show } = display();
+    const ring = clock.cycle(PERIOD_MS, { steps: STEPS });
+    const shown = show(ring, 1000);
+    for (const speed of [1 / 3, 1, 1 / 3, 1]) {
+      clock.setSpeed(speed);
+      shown.push(...show(ring, 200));
     }
+    shown.push(...show(ring, 2000));
+
+    const moved = advances(shown);
+    expect(Math.max(...moved)).toBeLessThanOrEqual(2);
+    expect(sum(moved.slice(-60))).toBe(30);
+  });
+
+  test("a cycle with its own phase starts at its first step while the clock changes pace", () => {
+    const { clock, show } = display();
+    clock.setSpeed(1 / 3);
+    show(clock.cycle(PERIOD_MS), 5000);
+    clock.setSpeed(1);
+    show(clock.cycle(PERIOD_MS), 100);
+    const shimmer = clock.cycle(41 * STEP_MS, { steps: 41, phase: "own" });
+
+    expect(show(shimmer, 50)[0]).toBeLessThanOrEqual(1);
+  });
+
+  test("a held clock that changes pace holds its place", async () => {
+    let nowMs = 0;
+    const elapsedMs = new Animated.Value(0);
+    const driver = heldDriver();
+    const clock = createIndicatorClock(elapsedMs, () => nowMs, driver.drive);
+    const ring = clock.cycle(PERIOD_MS, { steps: STEPS });
+    const stop = clock.run();
+    nowMs = 5000;
+    stop();
+    await commit();
+    driver.reportHeld(4983);
+    elapsedMs.setValue(4983);
+    const held = read(ring);
+    clock.setSpeed(1 / 3);
+
+    expect(rounded(read(ring))).toBe(rounded(held));
   });
 });

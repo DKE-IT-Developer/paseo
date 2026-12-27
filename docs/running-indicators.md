@@ -8,6 +8,14 @@ Perpetual animations (loader, status ring, tool-call shimmer) run for entire age
 - Every moving element forces the platform to recompose the whole window. Step animations on one shared 30 fps grid (`INDICATOR_STEP_MS` in `indicator-motion/steps.ts`): ring (27/900 ms, 30 fps) and shimmer (30 fps) turn over on the same frames; loader steps at 6 fps (`step-ticker.ts`).
 - **Held-indicator asymmetry:** on native, a held indicator stays bound to its stopped clock so a ring does not jump when a phone drawer settles. On web, a held indicator cancels its loop and draws its resting frame.
 
+## Calm Pace on Android
+
+On a Galaxy Tab S8+ in DeX, 30 steps a second held 75% of a core in the app and 60 to 72% in SurfaceFlinger while an agent ran. The cost is the number of frames.
+
+- `indicator-motion/pace.ts` calms the indicators ten seconds after the last touch or keystroke, and at once when another window takes the focus. The shared clock glides to a third of its speed (`setSpeed`): ten steps a second, same step size.
+- Never cut frames by making steps longer: eight 45° steps at six a second were tried, and that reads as jumping.
+- The shimmer is not drawn at a calm pace (it flickers at ten steps a second). On Android the loader rides the ring's clock and adds no frames; iOS keeps `step-ticker.ts`.
+
 ## Engine Constraints
 
 - **Web (`loop.web.ts`):** use the Web Animations API (`element.animate`), not CSS `@keyframes` (React's root `animationiteration` listener wakes the main thread every cycle). Offset the step-grid origin by 2.5 µs so boundaries never round onto whole-microsecond frame stamps.
