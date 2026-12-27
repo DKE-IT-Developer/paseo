@@ -34,7 +34,7 @@ export function resolvePresentationCapabilities(input: {
     usesDesktopPopoverSpacing: input.isWeb,
     showsSidebarServiceStatus: !input.isNative,
     opensSupportingViewsInWorkspace: !input.isNative,
-    supportsDesktopPaneSplits: input.isWeb,
+    supportsDesktopPaneSplits: true,
     initialUiBaseFontSize: input.isNative ? 15 : FONT_SIZE.base,
     initialContentFontSize: input.isNative ? 16 : FONT_SIZE.content,
     usesMobileContentFontMigration: input.isNative,

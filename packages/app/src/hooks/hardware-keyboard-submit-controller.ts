@@ -50,12 +50,19 @@ export interface HardwareKeyboardSubmitChordController {
   setChords(chords: readonly HardwareKeyboardSubmitChord[]): void;
 }
 
+/**
+ * Whose chords each key source holds. Split panes mount several composers, and the one that loses
+ * focus may report it after the next one has published.
+ */
+const chordHolders = new WeakMap<HardwareKeyboardSubmitChordPort, object>();
+
 export function createHardwareKeyboardSubmitChordController(
   port: HardwareKeyboardSubmitChordPort,
 ): HardwareKeyboardSubmitChordController {
   let subscription: { remove: () => void } | null = null;
   let onSubmit: (keys: HardwareKeyboardSubmitKeys) => void = () => {};
   let published = "";
+  const holder = {};
 
   return {
     setOnSubmit(handler) {
@@ -66,14 +73,20 @@ export function createHardwareKeyboardSubmitChordController(
       if (next === published) return;
       published = next;
       if (chords.length === 0) {
-        port.setChords([]);
+        if (chordHolders.get(port) === holder) {
+          chordHolders.delete(port);
+          port.setChords([]);
+        }
         subscription?.remove();
         subscription = null;
         return;
       }
       if (!subscription) {
-        subscription = port.addListener((keys) => onSubmit(keys));
+        subscription = port.addListener((keys) => {
+          if (chordHolders.get(port) === holder) onSubmit(keys);
+        });
       }
+      chordHolders.set(port, holder);
       port.setChords(chords);
     },
   };
